@@ -16,11 +16,11 @@ type Gemini struct {
 }
 
 type geminiUsage struct {
-	PromptTokenCount       int `json:"promptTokenCount"`
-	CandidatesTokenCount   int `json:"candidatesTokenCount"`
-	ThoughtsTokenCount     int `json:"thoughtsTokenCount"`
+	PromptTokenCount        int `json:"promptTokenCount"`
+	CandidatesTokenCount    int `json:"candidatesTokenCount"`
+	ThoughtsTokenCount      int `json:"thoughtsTokenCount"`
 	CachedContentTokenCount int `json:"cachedContentTokenCount"`
-	TotalTokenCount        int `json:"totalTokenCount"`
+	TotalTokenCount         int `json:"totalTokenCount"`
 }
 
 var readFileTool = geminiFunction{
@@ -38,6 +38,37 @@ var readFileTool = geminiFunction{
 	},
 }
 
+var runSubagentsTool = geminiFunction{
+	Name: "run_subagents",
+
+	Description: "Delegate independent tasks to fresh subagents and collect their results",
+
+	Parameters: map[string]any{
+		"type": "OBJECT",
+		"properties": map[string]any{
+			"tasks": map[string]any{
+				"type": "ARRAY",
+				"items": map[string]any{
+					"type": "OBJECT",
+					"properties": map[string]any{
+						"name": map[string]any{
+							"type": "STRING",
+						},
+						"brief": map[string]any{
+							"type": "STRING",
+						},
+					},
+					"required": []string{
+						"name",
+						"brief",
+					},
+				},
+			},
+		},
+		"required": []string{"tasks"},
+	},
+}
+
 func NewGemini(apiKey string, model string) *Gemini {
 	return &Gemini{
 		apiKey: apiKey,
@@ -48,7 +79,7 @@ func NewGemini(apiKey string, model string) *Gemini {
 	}
 }
 
-func (g *Gemini) generate(messages []Message, enableTools bool) (ModelResponse, error) {
+func (g *Gemini) generate(messages []Message, enableTools bool, allowDelegation bool) (ModelResponse, error) {
 	contents := make([]json.RawMessage, 0, len(messages))
 
 	for _, msg := range messages {
@@ -99,11 +130,21 @@ func (g *Gemini) generate(messages []Message, enableTools bool) (ModelResponse, 
 	}
 
 	if enableTools {
+
+		functions := []geminiFunction{
+			readFileTool,
+		}
+
+		if allowDelegation {
+			functions = append(
+				functions,
+				runSubagentsTool,
+			)
+		}
+
 		request.Tools = []geminiTool{
 			{
-				FunctionDeclarations: []geminiFunction{
-					readFileTool,
-				},
+				FunctionDeclarations: functions,
 			},
 		}
 	}
@@ -163,7 +204,7 @@ func (g *Gemini) generate(messages []Message, enableTools bool) (ModelResponse, 
 
 	response := ModelResponse{
 		RawContent: rawContent,
-		Usage:Usage{
+		Usage: Usage{
 			InputTokens:   result.UsageMetadata.PromptTokenCount,
 			OutputTokens:  result.UsageMetadata.CandidatesTokenCount,
 			ThoughtTokens: result.UsageMetadata.ThoughtsTokenCount,
@@ -198,17 +239,15 @@ func (g *Gemini) generate(messages []Message, enableTools bool) (ModelResponse, 
 	return response, nil
 }
 
-
-func (g *Gemini) Generate(messages []Message) (ModelResponse,error){
-	return g.generate(messages,true)
+func (g *Gemini) Generate(messages []Message,allowDelegation bool) (ModelResponse, error) {
+	return g.generate(messages, true,allowDelegation)
 }
 
-
-func (g *Gemini) Summarize(text string) (ModelResponse,error){
+func (g *Gemini) Summarize(text string) (ModelResponse, error) {
 	return g.generate([]Message{
 		{
-			Role: "user",
+			Role:    "user",
 			Content: text,
 		},
-	},false)
+	}, false,false)
 }

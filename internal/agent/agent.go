@@ -15,6 +15,7 @@ type Agent struct {
 	model    Model
 	messages []Message
 	summary  string
+	isSubagent bool
 }
 
 func NewAgent(model Model) *Agent {
@@ -44,48 +45,46 @@ func (a *Agent) Run() error {
 			continue
 		}
 
-		a.messages = append(a.messages, Message{
-			Role:    "user",
-			Content: input,
-		})
+		answer, err := a.RunTask(scanner,input)
 
-		if err := a.execute(scanner); err != nil {
+		if err!=nil{
 			return err
 		}
+		
+		fmt.Println("Agent >",answer)
 	}
 }
 
-func (a *Agent) execute(scanner *bufio.Scanner) error {
+func (a *Agent) execute(scanner *bufio.Scanner) (string,error) {
 	budget := guardrails.NewBudget(5, 4096000000)
 
 	for {
 
 		if err := budget.Check(); err != nil {
-			return err
+			return "",err
 		}
 
-		if agentcontext.ShouldCompact(a.messages){
-			before:=agentcontext.EstimateTokens(a.messages)
-			
+		if agentcontext.ShouldCompact(a.messages) {
+			before := agentcontext.EstimateTokens(a.messages)
 
-			compacted,err:=agentcontext.Compact(a.model,a.messages)
+			compacted, err := agentcontext.Compact(a.model, a.messages)
 
-			if err!=nil{
-				fmt.Println("Compaction failed",err)
-			}else{
-				after:=agentcontext.EstimateTokens(compacted)
+			if err != nil {
+				fmt.Println("Compaction failed", err)
+			} else {
+				after := agentcontext.EstimateTokens(compacted)
 
-				if after<before{
-					a.messages=compacted
+				if after < before {
+					a.messages = compacted
 
-					fmt.Printf("[Compaction]%d->%d tokens\n",before,after)
+					fmt.Printf("[Compaction]%d->%d tokens\n", before, after)
 				}
 			}
 		}
 
-		response, err := a.model.Generate(a.messages)
+		response, err := a.model.Generate(a.messages,!a.isSubagent)
 		if err != nil {
-			return err
+			return "",err
 		}
 
 		budget.Record(response.Usage.TotalTokens)
@@ -105,8 +104,8 @@ func (a *Agent) execute(scanner *bufio.Scanner) error {
 		})
 
 		if len(response.ToolCalls) == 0 {
-			fmt.Println("Agent >", response.Text)
-			return nil
+			
+			return response.Text,nil
 		}
 
 		results := make([]ToolResult, 0, len(response.ToolCalls))
@@ -120,7 +119,7 @@ func (a *Agent) execute(scanner *bufio.Scanner) error {
 			} else {
 				fmt.Println("Executing tool:", call.Name)
 
-				output, err := ExecuteTool(call)
+				output, err := a.executeTool(scanner,call)
 
 				if err != nil {
 					payload["error"] = err.Error()
@@ -128,12 +127,12 @@ func (a *Agent) execute(scanner *bufio.Scanner) error {
 					payload["output"] = output
 				}
 
-				results = append(results, ToolResult{
-					ID:       call.ID,
-					Name:     call.Name,
-					Response: payload,
-				})
 			}
+			results = append(results, ToolResult{
+				ID:       call.ID,
+				Name:     call.Name,
+				Response: payload,
+			})
 
 		}
 
@@ -146,5 +145,11 @@ func (a *Agent) execute(scanner *bufio.Scanner) error {
 }
 
 
+func (a *Agent) RunTask(scanner *bufio.Scanner,task string) (string,error){
+	a.messages=append(a.messages, Message{
+		Role: "user",
+		Content: task,
+	})
 
- 
+	return  a.execute(scanner)
+}

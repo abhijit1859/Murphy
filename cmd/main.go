@@ -1,7 +1,6 @@
 package main
 
 import (
-	 
 	"log"
 	"os"
 
@@ -10,12 +9,11 @@ import (
 
 
 func main(){
-	apikey:=os.Getenv("apikey")
+	apiKey:=os.Getenv("apikey")
 
-	 
 	modelName:="gemini-3.1-flash-lite"
 
-	model:=agent.NewGemini(apikey,modelName)
+	model:=agent.NewGemini(apiKey,modelName)
 
 	a:=agent.NewAgent(model)
 

@@ -25,7 +25,7 @@ type ToolResult struct{
 }
 
 type Model interface {
-	Generate(messages []Message) (ModelResponse, error)
+	Generate(messages []Message,allowDelegation bool) (ModelResponse, error)
 	Summarize(mesages string) (ModelResponse,error)
 }
 
@@ -45,3 +45,14 @@ type Usage struct{
 }
 
 
+
+type Task struct{
+	Name string
+	Brief string
+}
+
+type TaskResult struct{
+	Name string
+	Output string
+	Err error
+}
