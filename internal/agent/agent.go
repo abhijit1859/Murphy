@@ -1,0 +1,150 @@
+package agent
+
+import (
+	"bufio"
+
+	"fmt"
+
+	"os"
+
+	agentcontext "github.com/abhijit1859/internal/agentContext"
+	"github.com/abhijit1859/internal/guardrails"
+)
+
+type Agent struct {
+	model    Model
+	messages []Message
+	summary  string
+}
+
+func NewAgent(model Model) *Agent {
+	return &Agent{
+		model:    model,
+		messages: []Message{},
+	}
+}
+
+func (a *Agent) Run() error {
+	scanner := bufio.NewScanner(os.Stdin)
+
+	for {
+		fmt.Print("You > ")
+
+		if !scanner.Scan() {
+			return scanner.Err()
+		}
+
+		input := scanner.Text()
+
+		if input == "exit" {
+			return nil
+		}
+
+		if input == "" {
+			continue
+		}
+
+		a.messages = append(a.messages, Message{
+			Role:    "user",
+			Content: input,
+		})
+
+		if err := a.execute(scanner); err != nil {
+			return err
+		}
+	}
+}
+
+func (a *Agent) execute(scanner *bufio.Scanner) error {
+	budget := guardrails.NewBudget(5, 4096000000)
+
+	for {
+
+		if err := budget.Check(); err != nil {
+			return err
+		}
+
+		if agentcontext.ShouldCompact(a.messages){
+			before:=agentcontext.EstimateTokens(a.messages)
+			
+
+			compacted,err:=agentcontext.Compact(a.model,a.messages)
+
+			if err!=nil{
+				fmt.Println("Compaction failed",err)
+			}else{
+				after:=agentcontext.EstimateTokens(compacted)
+
+				if after<before{
+					a.messages=compacted
+
+					fmt.Printf("[Compaction]%d->%d tokens\n",before,after)
+				}
+			}
+		}
+
+		response, err := a.model.Generate(a.messages)
+		if err != nil {
+			return err
+		}
+
+		budget.Record(response.Usage.TotalTokens)
+
+		fmt.Printf(
+			"[Usage] Steps: %d | Input: %d | Output: %d | Total spent: %d\n",
+			budget.UsedSteps,
+			response.Usage.InputTokens,
+			response.Usage.OutputTokens,
+			budget.UsedTokens,
+		)
+
+		a.messages = append(a.messages, Message{
+			Role:       "assistant",
+			Content:    response.Text,
+			RawContent: response.RawContent,
+		})
+
+		if len(response.ToolCalls) == 0 {
+			fmt.Println("Agent >", response.Text)
+			return nil
+		}
+
+		results := make([]ToolResult, 0, len(response.ToolCalls))
+
+		for _, call := range response.ToolCalls {
+
+			payload := map[string]any{}
+
+			if !guardrails.RequestPermision(scanner, call.Name, call.Args) {
+				payload["error"] = "user denied tool execution"
+			} else {
+				fmt.Println("Executing tool:", call.Name)
+
+				output, err := ExecuteTool(call)
+
+				if err != nil {
+					payload["error"] = err.Error()
+				} else {
+					payload["output"] = output
+				}
+
+				results = append(results, ToolResult{
+					ID:       call.ID,
+					Name:     call.Name,
+					Response: payload,
+				})
+			}
+
+		}
+
+		a.messages = append(a.messages, Message{
+			Role:        "user",
+			ToolResults: results,
+		})
+	}
+
+}
+
+
+
+ 
