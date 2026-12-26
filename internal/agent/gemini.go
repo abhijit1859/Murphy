@@ -26,20 +26,7 @@ type geminiUsage struct {
 	TotalTokenCount         int `json:"totalTokenCount"`
 }
 
-var readFileTool = geminiFunction{
-	Name:        "read_file",
-	Description: "Read cmd/main.go from the project",
-	Parameters: map[string]any{
-		"type": "OBJECT",
-		"properties": map[string]any{
-			"path": map[string]any{
-				"type":        "STRING",
-				"description": "Relative path to the file",
-			},
-		},
-		"required": []string{"path"},
-	},
-}
+
 
 var runSubagentsTool = geminiFunction{
 	Name: "run_subagents",

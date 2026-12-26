@@ -10,6 +10,7 @@ import (
 	agentcontext "github.com/abhijit1859/internal/agentContext"
 	"github.com/abhijit1859/internal/guardrails"
 	"github.com/abhijit1859/internal/tools"
+	"github.com/charmbracelet/glamour"
 )
 
 type Agent struct {
@@ -54,7 +55,7 @@ func (a *Agent) Run() error {
 			return err
 		}
 		
-		fmt.Println("Agent >",answer)
+		pretttyPrint(answer)
 	}
 }
 
@@ -155,4 +156,13 @@ func (a *Agent) RunTask(scanner *bufio.Scanner,task string) (string,error){
 	})
 
 	return  a.execute(scanner)
+}
+
+func pretttyPrint(response string){
+	out,err:=glamour.Render(response,"dark")
+	if err!=nil{
+		fmt.Println(response)
+		return 
+	}
+	fmt.Print(out)
 }
