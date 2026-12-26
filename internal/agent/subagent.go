@@ -14,7 +14,7 @@ func (a *Agent) RunSubagent(
 
 	fmt.Printf("[Subagent: %s] Started\n", task.Name)
 
-	child := NewAgent(a.model)
+	child := NewAgent(a.model,a.registry)
 	child.isSubagent=true
 
 	result, err := child.RunTask(scanner, task.Brief)

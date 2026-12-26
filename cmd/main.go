@@ -5,19 +5,27 @@ import (
 	"os"
 
 	"github.com/abhijit1859/internal/agent"
+	"github.com/abhijit1859/internal/tools"
 )
 
 
-func main(){
-	apiKey:=os.Getenv("apikey")
+func main() {
+    apiKey := os.Getenv("apikey")
+    modelName := "gemini-3.1-flash-lite"
 
-	modelName:="gemini-3.1-flash-lite"
+    registry := tools.NewRegistry()
 
-	model:=agent.NewGemini(apiKey,modelName)
+    tools.RegisterReadFile(registry)
 
-	a:=agent.NewAgent(model)
+    model := agent.NewGemini(
+        apiKey,
+        modelName,
+        registry,
+    )
 
-	if err:=a.Run();err!=nil{
-		log.Fatal(err)
-	}
+    a := agent.NewAgent(model, registry)
+
+    if err := a.Run(); err != nil {
+        log.Fatal(err)
+    }
 }

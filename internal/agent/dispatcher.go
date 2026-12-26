@@ -5,25 +5,20 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/abhijit1859/internal/tools"
 	"github.com/abhijit1859/internal/types"
 )
 
-func ExecuteTool(call ToolCall) (string, error) {
-	switch call.Name {
+func (a *Agent) ExecuteTool(call ToolCall) (string, error) {
 
-	case "read_file":
-		path, ok := call.Args["path"].(string)
+    tool, exists := a.registry.Get(call.Name)
 
-		if !ok || path == "" {
-			return "", fmt.Errorf("invalid path argument")
-		}
+    if !exists {
+        return "", fmt.Errorf(
+            "unknown tool: %s", call.Name,
+        )
+    }
 
-		return tools.ReadFile(path)
-
-	default:
-		return "", fmt.Errorf("unknown tool: %s", call.Name)
-	}
+    return tool.Execute(call.Args)
 }
 
 func (a *Agent) executeTool(
@@ -32,7 +27,7 @@ func (a *Agent) executeTool(
 ) (string, error) {
 
 	if call.Name != "run_subagents" {
-		return ExecuteTool(call)
+		return a.ExecuteTool(call)
 	}
 
 	if a.isSubagent {

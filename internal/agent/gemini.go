@@ -7,12 +7,15 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/abhijit1859/internal/tools"
 )
 
 type Gemini struct {
 	apiKey string
 	model  string
 	client *http.Client
+	registry *tools.Registry
 }
 
 type geminiUsage struct {
@@ -69,13 +72,14 @@ var runSubagentsTool = geminiFunction{
 	},
 }
 
-func NewGemini(apiKey string, model string) *Gemini {
+func NewGemini(apiKey string, model string,registry *tools.Registry) *Gemini {
 	return &Gemini{
 		apiKey: apiKey,
 		model:  model,
 		client: &http.Client{
 			Timeout: 120 * time.Second,
 		},
+		registry: registry,
 	}
 }
 
@@ -131,10 +135,15 @@ func (g *Gemini) generate(messages []Message, enableTools bool, allowDelegation 
 
 	if enableTools {
 
-		functions := []geminiFunction{
-			readFileTool,
-		}
+		functions:=make([]geminiFunction,0)
 
+		for _,tool:=range g.registry.List(){
+			functions=append(functions,geminiFunction{
+				Name: tool.Name,
+				Description: tool.Description,
+				Parameters: tool.Parameters,
+			})
+		}
 		if allowDelegation {
 			functions = append(
 				functions,

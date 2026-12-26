@@ -9,6 +9,7 @@ import (
 
 	agentcontext "github.com/abhijit1859/internal/agentContext"
 	"github.com/abhijit1859/internal/guardrails"
+	"github.com/abhijit1859/internal/tools"
 )
 
 type Agent struct {
@@ -16,12 +17,14 @@ type Agent struct {
 	messages []Message
 	summary  string
 	isSubagent bool
+	registry   *tools.Registry
 }
 
-func NewAgent(model Model) *Agent {
+func NewAgent(model Model,registry *tools.Registry) *Agent {
 	return &Agent{
 		model:    model,
 		messages: []Message{},
+		registry: registry,
 	}
 }
 
